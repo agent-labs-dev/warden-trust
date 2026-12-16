@@ -14,43 +14,54 @@ other branch in this repository is not.
 This record began on November 12, 2026. It covers two verification chains. The classical chain
 signs its releases with Ed25519 keys and serves the alpha releases. The hybrid chain signs with
 Ed25519 and ML-DSA-87 keys together, so a release is trusted only when both kinds of signature
-check, and serves v0.1.0 and later. Each chain has its own root 1 and its own withdrawal record,
-and neither stands in for the other: `ROOTS.txt` and `WITHDRAWALS.txt` are the classical chain's
-record together with the root and installer lines the hybrid installer checks, and the files
-under `hybrid/` are the hybrid chain's own record. `INSTALLERS.tsv` maps every installer hash
-in either roots file to the releases it serves.
+check, and serves v0.1.0 and later. Each chain has its own root 1 and its own withdrawals file,
+and neither chain's file stands in for the other's. The record is five files:
+
+- `ROOTS.txt` lists the roots and the installers of both chains.
+- `hybrid/ROOTS.txt` lists those of the hybrid chain again, on their own.
+- `WITHDRAWALS.txt` lists the withdrawn releases of the classical chain.
+- `hybrid/WITHDRAWALS.txt` lists the withdrawn releases of the hybrid chain.
+- `INSTALLERS.tsv` maps every installer to the releases it was published with.
+
+You compare the root and installer lines yourself, as shown below. No installer reads them: from
+this repository an installer fetches only the withdrawals file of its own chain.
 
 ## What is in ROOTS.txt
 
-One fact per line, in three shapes:
+One fact per line, in two shapes:
 
-- `root 1 sha256 <hex>`: a root 1, the key list built into an installer. This file holds two
-  such lines, one for each chain: the first line is the classical root 1 and never changes, and
-  a later line is the hybrid root 1. An installer checks the line of its own chain.
-- `root <n> sha256 <hex>`: a later root.
+- `root <n> sha256 <hex>`: root `<n>` of a chain. Root 1 is the key list built into an
+  installer; a root with a higher number is a later one.
 - `installer sha256 <hex>`: an installer we published.
+
+The file holds the lines of both chains. A line that `hybrid/ROOTS.txt` also holds belongs to the
+hybrid chain, and every other line belongs to the classical chain. So the file holds two `root 1`
+lines: the first line of the file is the classical root 1, and the hybrid root 1 is a later line.
 
 Lines are only ever added, never changed or removed.
 
 ## What is in hybrid/ROOTS.txt and hybrid/WITHDRAWALS.txt
 
-The hybrid chain keeps the same two shapes under `hybrid/`. `hybrid/ROOTS.txt` holds the hybrid
-root 1 and the installers of the hybrid chain. `hybrid/WITHDRAWALS.txt` holds the hybrid
-chain's withdrawals in the same grammar as `WITHDRAWALS.txt`. The hybrid installer reads
-`hybrid/WITHDRAWALS.txt` from an address fixed in the installer, never the classical file.
-Lines in both files are only ever added, never changed or removed.
+`hybrid/ROOTS.txt` holds the root and installer lines of the hybrid chain on their own, in the
+two shapes above. Its first line is the hybrid root 1, and each of its lines is also in
+`ROOTS.txt`. `hybrid/WITHDRAWALS.txt` holds the hybrid chain's withdrawals in the grammar of
+`WITHDRAWALS.txt`. The hybrid installer reads `hybrid/WITHDRAWALS.txt` from an address fixed in
+the installer, never the classical file. Lines in both files are only ever added, never changed
+or removed.
 
 ## What is in INSTALLERS.tsv
 
-One row per installer we published, tab-separated, under the header
-`installer_sha256`, `releases`, `sequences`, `chain`, `status`, `date`. A row names the
-installer's SHA-256, the releases it serves, their sequence numbers in the signed release
-index, the chain it belongs to (`classical` or `hybrid`), and its status: `superseded` when a
-later installer replaced it, `withdrawn` when its release was withdrawn, or `active` for the
-current installer. The date is the day that status took effect; a dash means the status takes
-effect when the row is published, and the public history of this file gives that day. Every
-`installer` hash in `ROOTS.txt` and in `hybrid/ROOTS.txt` has a row here. Rows are only ever
-added, never changed or removed.
+A tab-separated table under the header `installer_sha256`, `release`, `sequence`, `chain`. A
+row pairs an installer with one release it was published with: the installer's SHA-256, the
+release, the release's sequence number in the signed release index of its chain, and the chain
+(`classical` or `hybrid`). An installer published with two releases has two rows. Every
+`installer` line in `ROOTS.txt` has a row here on its own chain, every row names an installer
+listed there, and within a chain a sequence names one release and a release has one sequence.
+
+A row holds only what stays true, so rows are only ever added, never changed or removed. The
+table does not say which installer is current, and it does not say which release is withdrawn:
+a release is withdrawn when its sequence number has a `withdraw` line in the withdrawals file of
+its chain.
 
 ## What is in WITHDRAWALS.txt
 
@@ -87,12 +98,14 @@ To withdraw a release, publish the signed index that withdraws it, then add its 
 
 ### Lines are only added
 
-A new withdrawal goes immediately before `end`. No line of this file, of ROOTS.txt, of the
-files under `hybrid/`, or of INSTALLERS.tsv is ever changed, moved or removed. The `record` check (`tools/check-record.sh`) fails any pull request
-into `main`, and any push to it, that does so, and its test (`tools/check-record.test.sh`) shows
-each case refused. That check and the repository settings can be changed by an administrator, so
-they are not the proof. The proof is the public history of `main`, which cannot be force-pushed
-or deleted: a line that was ever on `main` and is gone shows there.
+A new withdrawal goes immediately before `end`. No line of this file, of ROOTS.txt, of the two
+files under `hybrid/` or of INSTALLERS.tsv is ever changed, moved or removed. The `record` check
+(`tools/check-record.sh`) fails any pull request into `main`, and any push to it, that does so
+in any of the five files. Its test (`tools/check-record.test.sh`) shows each such change refused,
+one case for each rule, both by the check itself and by the workflow that runs it. That check
+and the repository settings can be changed by an administrator, so they are not the proof. The
+proof is the public history of `main`, which cannot be force-pushed or deleted: a line that was
+ever on `main` and is gone shows there.
 
 ## Check the installer before you run it
 
@@ -114,27 +127,37 @@ curl -fsSL https://raw.githubusercontent.com/agent-labs-dev/warden-trust/main/RO
   | grep -Fx "installer sha256 $h" || echo "NOT LISTED: do not run install.sh"
 ```
 
-If the line prints, the file you hold is an installer we published. Then run the file you
-checked, not a new download:
+If the line prints, the file you hold is an installer we published.
+
+Next, find the releases the installer was published with and the root 1 of its chain. In the
+same shell, so that `$h` still holds the hash, save the five files of the record and look the
+installer up in them:
 
 ```sh
-sh install.sh --root-sha256=<hex from the root 1 line of your installer's chain>
-```
-
-The root 1 line of the classical chain is the first line of ROOTS.txt; the hybrid chain's
-root 1 line is the one `hybrid/ROOTS.txt` holds. The installer stops with `ROOT_PIN` if its
-root 1 differs.
-
-To check the map and the hybrid record, fetch all five files from the same address and check
-that the installer's hash has a row and that the hybrid root matches:
-
-```sh
+record=https://raw.githubusercontent.com/agent-labs-dev/warden-trust/main
+mkdir -p hybrid
 for f in ROOTS.txt WITHDRAWALS.txt INSTALLERS.tsv hybrid/ROOTS.txt hybrid/WITHDRAWALS.txt; do
-  curl -fsSL "https://raw.githubusercontent.com/agent-labs-dev/warden-trust/main/$f"
+  curl -fsSLo "$f" "$record/$f" || echo "NOT FETCHED: $f"
 done
-grep -Fx "root 1 sha256 $(sed -n 's/^root 1 sha256 //p' hybrid/ROOTS.txt | head -n 1)" ROOTS.txt
-cut -f1 INSTALLERS.tsv | grep -Fx "$h"
+awk -F '\t' -v h="$h" '$1 == h { print; n++ } END { exit !n }' INSTALLERS.tsv \
+  || echo "NOT LISTED: do not run install.sh"
+case $(awk -F '\t' -v h="$h" '$1 == h { print $4; exit }' INSTALLERS.tsv) in
+  classical) grep -Fxq "installer sha256 $h" ROOTS.txt && head -n 1 ROOTS.txt ;;
+  hybrid) grep -Fxq "installer sha256 $h" hybrid/ROOTS.txt && head -n 1 hybrid/ROOTS.txt ;;
+  *) false ;;
+esac || echo "NOT LISTED: do not run install.sh"
 ```
+
+The first lines that print are the installer's rows in `INSTALLERS.tsv`: each names a release,
+its sequence number and the chain. The last line is the `root 1` line of that chain. If
+`NOT FETCHED` or `NOT LISTED` prints instead, stop. Then run the file you checked, not a new
+download:
+
+```sh
+sh install.sh --root-sha256=<hex from the root 1 line that printed>
+```
+
+The installer stops with `ROOT_PIN` if its root 1 differs.
 
 The pinned install line on wardensec.ai/docs/install carries a 64-character hash in
 `echo "<hash> *install.sh"`. That line only checks the file against the website itself, so its
@@ -164,9 +187,12 @@ from the file you downloaded (use `shasum -a 256` in place of `sha256sum` on mac
 awk '/^WD_ROOT_1$/{f=0} f{print} /<<.WD_ROOT_1.$/{f=1}' install.sh | sha256sum
 ```
 
-The result must equal the `root 1` line. Later roots are served at
-`https://wardensec.ai/releases/root/<n>.txt`. Hash each the same way and compare it with its
-`root <n>` line.
+The result must equal the `root 1` line of the installer's chain, the line the lookup above
+printed. Later roots are served at `https://wardensec.ai/releases/root/<n>.txt` for the classical
+chain and at `https://wardensec.ai/releases/v1/root/<n>.txt` for the hybrid chain. Hash each
+whole file with `sha256sum` and compare the result with the `root <n>` line of the same chain:
+for the hybrid chain the one `hybrid/ROOTS.txt` holds, for the classical chain the one in
+`ROOTS.txt` that `hybrid/ROOTS.txt` does not hold.
 
 After an install, the installer keeps every root it used. This prints their hashes (use
 `shasum -a 256` in place of `sha256sum` on macOS):
@@ -180,7 +206,7 @@ sha256sum "${XDG_DATA_HOME:-$HOME/.local/share}"/warden/trust/root-*.txt
 Do not run `install.sh`. If you already installed, do not run `warden setup`. If a line you
 relied on is gone or has changed, do not install.
 
-The website keeps a copy of this file at https://wardensec.ai/roots.txt. If the two differ, this
+The website keeps a copy of ROOTS.txt at https://wardensec.ai/roots.txt. If the two differ, this
 record wins: do not install.
 
 Write to support@wardensec.ai with the hash you computed, the line you compared it with, and where
