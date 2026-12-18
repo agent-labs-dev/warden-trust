@@ -1,2 +1,3 @@
 wardensec-withdrawals 1
+withdraw 4
 end

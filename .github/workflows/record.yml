@@ -1,7 +1,9 @@
 name: record
-# Fails a pull request into main, or a push to main, that removes, changes or moves a line of ROOTS.txt or
-# WITHDRAWALS.txt, or breaks their grammar. The checker is taken from the base commit when it has one, so a pull
-# request is judged by the check already on main.
+# Fails a pull request into main, or a push to main, that removes, changes or moves a line of ROOTS.txt,
+# WITHDRAWALS.txt, hybrid/ROOTS.txt, hybrid/WITHDRAWALS.txt or INSTALLERS.tsv, breaks their grammar, or leaves
+# the five files in disagreement. Each of the five is taken from the base commit and compared with the change.
+# The checker is taken from the base commit when it has one, so a pull request is judged by the check already
+# on main.
 on:
   pull_request:
     branches: [main]
@@ -19,14 +21,16 @@ jobs:
           persist-credentials: false
       - name: The check refuses every removed, changed or moved line
         run: sh tools/check-record.test.sh
+      - name: The commands in the README work as written
+        run: sh tools/readme.test.sh
       - name: This change only adds lines
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          b="$RUNNER_TEMP/base" && mkdir -p "$b"
+          b="$RUNNER_TEMP/base" && mkdir -p "$b/hybrid"
           checker=tools/check-record.sh
           if [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
-            for f in ROOTS.txt WITHDRAWALS.txt; do
+            for f in ROOTS.txt WITHDRAWALS.txt hybrid/ROOTS.txt hybrid/WITHDRAWALS.txt INSTALLERS.tsv; do
               if git cat-file -e "$BASE:$f" 2>/dev/null; then git show "$BASE:$f" >"$b/$f"; fi
             done
             if git cat-file -e "$BASE:tools/check-record.sh" 2>/dev/null; then
